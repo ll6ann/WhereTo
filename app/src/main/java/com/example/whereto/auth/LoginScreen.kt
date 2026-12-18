@@ -1,4 +1,3 @@
-
 package com.example.whereto.auth
 
 import androidx.compose.foundation.background
@@ -21,8 +20,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 
-private val Purple = Color(0xFF7138D8)
-private val DarkText = Color(0xFF29213A)
+private val Pink = Color(0xFFE58AAF)
+private val DarkText = Color(0xFF593D50)
+private val SecondaryText = Color(0xFF9B7C91)
+private val LightPink = Color(0xFFFCE4EC)
+private val Background = Color(0xFFFFF3F7)
 
 @Composable
 fun LoginScreen(
@@ -40,14 +42,13 @@ fun LoginScreen(
     val auth = remember { FirebaseAuth.getInstance() }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = Color.Black,
-        unfocusedTextColor = Color.Black,
-        disabledTextColor = Color.DarkGray,
-        cursorColor = Purple,
-        focusedBorderColor = Purple,
-        unfocusedBorderColor = Color(0xFFBDB5C9),
-        focusedLabelColor = Purple,
-        unfocusedLabelColor = Color.DarkGray,
+        focusedTextColor = DarkText,
+        unfocusedTextColor = DarkText,
+        cursorColor = Pink,
+        focusedBorderColor = Pink,
+        unfocusedBorderColor = Color(0xFFE8C8D6),
+        focusedLabelColor = Pink,
+        unfocusedLabelColor = SecondaryText,
         focusedContainerColor = Color.White,
         unfocusedContainerColor = Color.White
     )
@@ -58,7 +59,8 @@ fun LoginScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFFF3ECFF),
+                        Background,
+                        LightPink,
                         Color.White
                     )
                 )
@@ -76,7 +78,7 @@ fun LoginScreen(
                 text = "WhereTo",
                 fontSize = 38.sp,
                 fontWeight = FontWeight.Bold,
-                color = Purple
+                color = Pink
             )
 
             Spacer(Modifier.height(8.dp))
@@ -88,7 +90,7 @@ fun LoginScreen(
                     "Рады снова тебя видеть!"
                 },
                 fontSize = 17.sp,
-                color = Color.DarkGray
+                color = DarkText
             )
 
             Spacer(Modifier.height(32.dp))
@@ -108,7 +110,11 @@ fun LoginScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (isRegistration) "Регистрация" else "Вход в аккаунт",
+                        text = if (isRegistration) {
+                            "Регистрация"
+                        } else {
+                            "Вход в аккаунт"
+                        },
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = DarkText
@@ -158,7 +164,7 @@ fun LoginScreen(
                             ) {
                                 Text(
                                     if (passwordVisible) "Скрыть" else "Показать",
-                                    color = Purple
+                                    color = Pink
                                 )
                             }
                         },
@@ -191,29 +197,43 @@ fun LoginScreen(
                             onClick = {
                                 message = ""
 
-                                if (email.isBlank()) {
+                                val cleanEmail = email.trim()
+
+                                if (cleanEmail.isBlank()) {
                                     isError = true
                                     message = "Сначала введи свой Email"
+                                } else if (!android.util.Patterns.EMAIL_ADDRESS
+                                        .matcher(cleanEmail)
+                                        .matches()
+                                ) {
+                                    isError = true
+                                    message = "Проверь правильность Email"
                                 } else {
                                     loading = true
 
-                                    auth.sendPasswordResetEmail(email.trim())
+                                    auth.sendPasswordResetEmail(cleanEmail)
                                         .addOnCompleteListener { task ->
                                             loading = false
 
                                             if (task.isSuccessful) {
                                                 isError = false
-                                                message = "Письмо для сброса пароля отправлено"
+                                                message =
+                                                    "Запрос отправлен. Проверь входящие и папку «Спам»."
                                             } else {
                                                 isError = true
-                                                message = "Не удалось отправить письмо. Проверь Email."
+                                                message = task.exception
+                                                    ?.localizedMessage
+                                                    ?: "Не удалось отправить письмо. Попробуй позже."
                                             }
                                         }
                                 }
                             },
                             enabled = !loading
                         ) {
-                            Text("Забыли пароль?", color = Purple)
+                            Text(
+                                "Забыли пароль?",
+                                color = Pink
+                            )
                         }
                     }
 
@@ -245,7 +265,8 @@ fun LoginScreen(
 
                                 isRegistration && password.length < 6 -> {
                                     isError = true
-                                    message = "Пароль должен содержать минимум 6 символов"
+                                    message =
+                                        "Пароль должен содержать минимум 6 символов"
                                 }
 
                                 isRegistration && password != confirmPassword -> {
@@ -276,11 +297,9 @@ fun LoginScreen(
                                             onLoginSuccess()
                                         } else {
                                             isError = true
-                                            message = if (isRegistration) {
-                                                "Не удалось создать аккаунт. Проверь Email и попробуй другой пароль."
-                                            } else {
-                                                "Не удалось войти. Проверь Email и пароль."
-                                            }
+                                            message = result.exception
+                                                ?.localizedMessage
+                                                ?: "Не удалось выполнить операцию. Проверь данные."
                                         }
                                     }
                                 }
@@ -292,7 +311,7 @@ fun LoginScreen(
                         enabled = !loading,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Purple
+                            containerColor = Pink
                         )
                     ) {
                         if (loading) {
@@ -331,7 +350,7 @@ fun LoginScreen(
                             } else {
                                 "Нет аккаунта? Зарегистрироваться"
                             },
-                            color = Purple
+                            color = Pink
                         )
                     }
                 }
@@ -341,7 +360,7 @@ fun LoginScreen(
 
             Text(
                 text = "Твой следующий план начинается здесь",
-                color = Color.Gray,
+                color = SecondaryText,
                 fontSize = 13.sp
             )
         }

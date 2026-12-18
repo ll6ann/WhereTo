@@ -11,69 +11,82 @@ object NearbyPlacesSearch {
         city: String = ""
     ): Result<List<PlaceResult>> {
 
-        val categories = when (mood) {
+        val categories = when (mood.trim()) {
+
             "Романтика" -> listOf(
                 "catering.restaurant",
                 "catering.cafe",
                 "leisure.park",
-                "entertainment.cinema"
+                "entertainment.cinema",
+                "accommodation.hotel"
             )
 
             "С друзьями" -> listOf(
-                "catering",
-                "entertainment",
-                "leisure"
+                "catering.restaurant",
+                "catering.cafe",
+                "catering.bar",
+                "catering.pub",
+                "entertainment.bowling_alley",
+                "entertainment.amusement_arcade",
+                "entertainment.escape_game",
+                "leisure.playground"
             )
 
             "Приключения" -> listOf(
-                "entertainment",
-                "tourism",
-                "leisure"
+                "entertainment.activity_park",
+                "entertainment.activity_park.climbing",
+                "entertainment.activity_park.trampoline",
+                "entertainment.escape_game",
+                "entertainment.flying_fox",
+                "entertainment.water_park",
+                "sport.horse_riding",
+                "ski",
+                "beach",
+                "tourism.attraction"
             )
 
             "Спокойствие" -> listOf(
                 "catering.cafe",
                 "leisure.park",
-                "natural"
+                "leisure.spa",
+                "leisure.spa.sauna",
+                "beach",
+                "accommodation.hotel"
             )
 
             "Культура" -> listOf(
                 "entertainment.museum",
+                "entertainment.culture.gallery",
+                "entertainment.culture.theatre",
                 "tourism.attraction",
-                "heritage"
+                "tourism.sights",
+                "building.historic",
+                "education.library"
             )
 
             else -> listOf(
-                "catering",
+                "catering.restaurant",
+                "catering.cafe",
                 "entertainment",
-                "leisure",
-                "tourism"
+                "leisure.park",
+                "tourism.attraction",
+                "accommodation.hotel"
             )
         }
 
         val coordinates = if (city.isNotBlank()) {
-            val cityResult = GeoapifyRepository.findCity(city)
 
-            if (cityResult.isFailure) {
-                return Result.failure(
-                    cityResult.exceptionOrNull()
-                        ?: Exception("Не удалось найти город")
-                )
+            GeoapifyRepository.findCity(city).getOrElse {
+                return Result.failure(it)
             }
 
-            cityResult.getOrThrow()
         } else {
-            val locationResult =
-                DeviceLocationRepository.getCurrentLocation(context)
 
-            if (locationResult.isFailure) {
-                return Result.failure(
-                    locationResult.exceptionOrNull()
-                        ?: Exception("Не удалось определить местоположение")
-                )
-            }
-
-            val location = locationResult.getOrThrow()
+            val location = DeviceLocationRepository
+                .getCurrentLocation(context)
+                .getOrElse {
+                    return Result.failure(it)
+                }
 
             CityCoordinates(
                 latitude = location.latitude,
@@ -85,7 +98,7 @@ object NearbyPlacesSearch {
             categories = categories,
             latitude = coordinates.latitude,
             longitude = coordinates.longitude,
-            radius = 15000,
+            radius = 5000,
             limit = 20
         )
     }

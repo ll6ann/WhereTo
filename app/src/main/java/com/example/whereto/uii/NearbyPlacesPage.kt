@@ -1,19 +1,20 @@
-
 package com.example.whereto.uii
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,15 +22,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.whereto.ui.theme.*
 import kotlinx.coroutines.launch
-
-private val PlacesNavy = Color(0xFF101426)
-private val PlacesPanel = Color(0xFF1B2238)
-private val PlacesPurple = Color(0xFF9B78FF)
-private val PlacesWhite = Color(0xFFF6F4FF)
-private val PlacesMuted = Color(0xFF9BA4BC)
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+private val PlacesBackground = Background
+private val PlacesPanel = SurfaceDark
+private val PlacesSoft = SurfaceLight
+private val PlacesAccent = Accent
+private val PlacesText = TextPrimary
+private val PlacesMuted = TextSecondary
 
 @Composable
 fun NearbyPlacesPage(
@@ -58,10 +63,6 @@ fun NearbyPlacesPage(
         mutableStateOf<String?>(null)
     }
 
-    var searchStarted by remember {
-        mutableStateOf(false)
-    }
-
     fun startSearch() {
         if (loading) return
 
@@ -69,36 +70,39 @@ fun NearbyPlacesPage(
             loading = true
             error = null
 
-            val result = NearbyPlacesSearch.search(
-                context = context,
-                mood = mood,
-                city = if (useLocation) "" else city.trim()
-            )
+            try {
+                val result = NearbyPlacesSearch.search(
+                    context = context,
+                    mood = mood,
+                    city = if (useLocation) "" else city.trim()
+                )
 
-            result.fold(
-                onSuccess = { foundPlaces ->
-                    if (foundPlaces.isNotEmpty()) {
-                        places = foundPlaces
-                        error = null
-                    } else {
-                        error = "Новые места не найдены. Попробуй повторить поиск."
+                result.fold(
+                    onSuccess = { foundPlaces ->
+                        if (foundPlaces.isNotEmpty()) {
+                            places = foundPlaces
+                            error = null
+                        } else {
+                            error = "Места не найдены. Попробуй изменить параметры или повторить поиск."
+                        }
+                    },
+                    onFailure = { exception ->
+                        error = exception.message
+                            ?: "Не удалось выполнить поиск. Проверь подключение к интернету."
                     }
-                },
-                onFailure = { exception ->
-                    error = exception.message
-                        ?: "Не удалось выполнить поиск"
-                }
-            )
-
-            loading = false
+                )
+            } catch (exception: Exception) {
+                error = exception.message
+                    ?: "Произошла ошибка при поиске. Попробуй ещё раз."
+            } finally {
+                loading = false
+            }
         }
     }
 
+    // Поиск запускается при открытии экрана и при изменении параметров.
     LaunchedEffect(mood, city, useLocation) {
-        if (!searchStarted) {
-            searchStarted = true
-            startSearch()
-        }
+        startSearch()
     }
 
     val place = selectedPlace
@@ -115,23 +119,30 @@ fun NearbyPlacesPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PlacesNavy)
-            .padding(20.dp)
+            .background(PlacesBackground)
+            .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Outlined.ArrowBack,
                     contentDescription = "Назад",
-                    tint = PlacesWhite
+                    tint = PlacesText
                 )
             }
 
-            Column {
+            Spacer(Modifier.width(8.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     "Найденные места",
-                    color = PlacesWhite,
-                    fontSize = 25.sp,
+                    color = PlacesText,
+                    fontSize = 23.sp,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -141,57 +152,123 @@ fun NearbyPlacesPage(
                     fontSize = 13.sp
                 )
             }
+
+            IconButton(
+                onClick = { startSearch() },
+                enabled = !loading
+            ) {
+                Icon(
+                    Icons.Outlined.Refresh,
+                    contentDescription = "Повторить поиск",
+                    tint = PlacesAccent
+                )
+            }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
         if (loading && places.isEmpty()) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator(color = PlacesPurple)
+                CircularProgressIndicator(
+                    color = PlacesAccent
+                )
+
                 Spacer(Modifier.height(15.dp))
+
                 Text(
-                    "Ищем интересные места…",
-                    color = PlacesWhite
+                    if (useLocation) {
+                        "Определяем местоположение и ищем места…"
+                    } else {
+                        "Ищем интересные места…"
+                    },
+                    color = PlacesText,
+                    fontSize = 15.sp
                 )
             }
         } else {
             if (error != null) {
-                Text(
-                    error ?: "",
-                    color = PlacesMuted
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                Button(
-                    onClick = { startSearch() },
-                    enabled = !loading
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            PlacesSoft,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Повторить поиск")
-                }
-            }
+                    Text(
+                        error ?: "",
+                        color = PlacesText,
+                        fontSize = 14.sp
+                    )
 
-            if (loading && places.isNotEmpty()) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = PlacesPurple
-                )
-                Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { startSearch() },
+                        enabled = !loading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PlacesAccent
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            "Повторить поиск",
+                            color = Color.White
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
             }
 
             if (places.isNotEmpty()) {
-                Text(
-                    "Найдено мест: ${places.size}",
-                    color = PlacesMuted
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Найдено мест: ${places.size}",
+                        color = PlacesMuted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
 
-                Spacer(Modifier.height(12.dp))
+                    TextButton(
+                        onClick = { startSearch() },
+                        enabled = !loading
+                    ) {
+                        Text(
+                            "Обновить",
+                            color = PlacesAccent
+                        )
+                    }
+                }
+
+                if (loading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = PlacesAccent,
+                        trackColor = PlacesSoft
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(
                         items = places,
@@ -200,60 +277,104 @@ fun NearbyPlacesPage(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(96.dp)
                                 .clickable {
                                     selectedPlace = item
                                 },
                             colors = CardDefaults.cardColors(
                                 containerColor = PlacesPanel
                             ),
-                            shape = RoundedCornerShape(17.dp)
+                            shape = RoundedCornerShape(18.dp),
+                            elevation = CardDefaults.cardElevation(
+                                defaultElevation = 2.dp
+                            )
                         ) {
                             Row(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Outlined.LocationOn,
-                                    contentDescription = null,
-                                    tint = PlacesPurple,
-                                    modifier = Modifier.size(30.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .background(
+                                            PlacesSoft,
+                                            RoundedCornerShape(14.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.LocationOn,
+                                        contentDescription = null,
+                                        tint = PlacesAccent,
+                                        modifier = Modifier.size(25.dp)
+                                    )
+                                }
 
                                 Spacer(Modifier.width(13.dp))
 
                                 Column(
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.Center
                                 ) {
                                     Text(
-                                        item.name,
-                                        color = PlacesWhite,
+                                        text = item.name,
+                                        color = PlacesText,
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
 
-                                    Spacer(Modifier.height(5.dp))
+                                    Spacer(Modifier.height(6.dp))
 
                                     Text(
-                                        item.address,
+                                        text = item.address,
                                         color = PlacesMuted,
-                                        fontSize = 12.sp
+                                        fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
+                                Spacer(Modifier.width(8.dp))
+
                                 Text(
                                     "›",
-                                    color = PlacesPurple,
-                                    fontSize = 28.sp
+                                    color = PlacesAccent,
+                                    fontSize = 27.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
                     }
                 }
             } else if (error == null && !loading) {
-                Text(
-                    "Поблизости ничего не найдено.",
-                    color = PlacesMuted
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        "Поблизости ничего не найдено.",
+                        color = PlacesMuted,
+                        fontSize = 14.sp
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { startSearch() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PlacesAccent
+                        )
+                    ) {
+                        Text("Повторить поиск")
+                    }
+                }
             }
         }
     }
@@ -274,51 +395,59 @@ private fun PlaceDetailsPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PlacesNavy)
+            .background(PlacesBackground)
             .padding(20.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Outlined.ArrowBack,
                     contentDescription = "Назад",
-                    tint = PlacesWhite
+                    tint = PlacesText
                 )
             }
 
             Text(
                 "Информация о месте",
-                color = PlacesWhite,
-                fontSize = 23.sp,
+                color = PlacesText,
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(20.dp))
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             colors = CardDefaults.cardColors(
                 containerColor = PlacesPanel
             ),
             shape = RoundedCornerShape(20.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.Center
             ) {
                 Icon(
                     Icons.Outlined.LocationOn,
                     contentDescription = null,
-                    tint = PlacesPurple,
-                    modifier = Modifier.size(55.dp)
+                    tint = PlacesAccent,
+                    modifier = Modifier.size(48.dp)
                 )
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
 
                 Text(
                     place.name,
-                    color = PlacesWhite,
-                    fontSize = 24.sp,
+                    color = PlacesText,
+                    fontSize = 23.sp,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -326,7 +455,8 @@ private fun PlaceDetailsPage(
 
                 Text(
                     "Адрес",
-                    color = PlacesPurple,
+                    color = PlacesAccent,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -334,11 +464,11 @@ private fun PlaceDetailsPage(
 
                 Text(
                     place.address,
-                    color = PlacesWhite,
+                    color = PlacesText,
                     fontSize = 15.sp
                 )
 
-                Spacer(Modifier.height(30.dp))
+                Spacer(Modifier.height(28.dp))
 
                 Button(
                     onClick = {
@@ -357,22 +487,22 @@ private fun PlaceDetailsPage(
                         .fillMaxWidth()
                         .height(55.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White
+                        containerColor = PlacesSoft
                     ),
                     shape = RoundedCornerShape(15.dp)
                 ) {
                     Icon(
                         Icons.Outlined.Map,
                         contentDescription = null,
-                        tint = PlacesNavy
+                        tint = PlacesText
                     )
 
                     Spacer(Modifier.width(9.dp))
 
                     Text(
                         "Посмотреть на карте",
-                        color = PlacesNavy,
-                        fontSize = 16.sp,
+                        color = PlacesText,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -391,8 +521,8 @@ private fun PlaceDetailsPage(
                         .height(55.dp),
                     enabled = !addedToFavorites,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PlacesPurple,
-                        disabledContainerColor = PlacesPanel
+                        containerColor = PlacesAccent,
+                        disabledContainerColor = PlacesSoft
                     ),
                     shape = RoundedCornerShape(15.dp)
                 ) {
@@ -405,10 +535,13 @@ private fun PlaceDetailsPage(
                     Spacer(Modifier.width(9.dp))
 
                     Text(
-                        if (addedToFavorites) "Добавлено в избранное"
-                        else "Добавить в избранное",
+                        if (addedToFavorites) {
+                            "Добавлено в избранное"
+                        } else {
+                            "Добавить в избранное"
+                        },
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }

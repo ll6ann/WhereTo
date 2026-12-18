@@ -49,8 +49,9 @@ object DeviceLocationRepository {
             currentLocation
                 ?: client.lastLocation.await()
                 ?: throw IllegalStateException(
-                    "Не удалось определить координаты. Проверь GPS."
+                    "Не удалось определить координаты. Включи геолокацию и попробуй ещё раз."
                 )
+
         } finally {
             cancellationToken.cancel()
         }

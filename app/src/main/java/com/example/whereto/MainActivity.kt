@@ -77,27 +77,37 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SplashScreen() {
+
+    val pink = Color(0xFFE58AAF)
+    val darkText = Color(0xFF593D50)
+    val secondaryText = Color(0xFF9B7C91)
+    val lightPink = Color(0xFFFCE4EC)
+    val background = Color(0xFFFFF3F7)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFFF3ECFF),
+                        background,
+                        lightPink,
                         Color.White
                     )
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+
             Box(
                 modifier = Modifier
                     .size(112.dp)
                     .background(
-                        color = Color(0xFF7138D8),
+                        color = pink,
                         shape = RoundedCornerShape(32.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -116,7 +126,7 @@ fun SplashScreen() {
                 text = "WhereTo",
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF7138D8)
+                color = pink
             )
 
             Spacer(Modifier.height(8.dp))
@@ -124,14 +134,14 @@ fun SplashScreen() {
             Text(
                 text = "Твой следующий план начинается здесь",
                 fontSize = 14.sp,
-                color = Color.DarkGray
+                color = darkText
             )
 
             Spacer(Modifier.height(32.dp))
 
             CircularProgressIndicator(
                 modifier = Modifier.size(28.dp),
-                color = Color(0xFF7138D8),
+                color = pink,
                 strokeWidth = 3.dp
             )
         }

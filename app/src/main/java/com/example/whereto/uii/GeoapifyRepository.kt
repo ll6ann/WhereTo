@@ -21,142 +21,167 @@ data class CityCoordinates(
 
 object GeoapifyRepository {
 
-    suspend fun findCity(city: String): Result<CityCoordinates> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                require(city.isNotBlank()) {
-                    "Введи название города"
-                }
+    private fun encode(value: String): String {
+        return URLEncoder.encode(value, "UTF-8")
+    }
 
-                val encodedCity = URLEncoder.encode(city.trim(), "UTF-8")
+    private fun request(urlString: String): String {
+        val connection =
+            URL(urlString).openConnection() as HttpURLConnection
 
-                val url = URL(
-                    "https://api.geoapify.com/v1/geocode/search" +
-                            "?text=$encodedCity" +
-                            "&format=json" +
-                            "&limit=1" +
-                            "&apiKey=${GeoapifyConfig.API_KEY}"
-                )
+        try {
+            connection.connectTimeout = 10000
+            connection.readTimeout = 20000
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/json")
 
-                val connection = url.openConnection() as HttpURLConnection
+            val code = connection.responseCode
 
-                try {
-                    connection.connectTimeout = 30000
-                    connection.readTimeout = 30000
-                    connection.requestMethod = "GET"
-
-                    val code = connection.responseCode
-                    val stream = if (code in 200..299) {
-                        connection.inputStream
-                    } else {
-                        connection.errorStream
-                    }
-
-                    val response = stream?.bufferedReader()?.use {
-                        it.readText()
-                    } ?: ""
-
-                    if (code !in 200..299) {
-                        throw Exception("Geoapify HTTP $code: ${response.take(300)}")
-                    }
-
-                    val json = JSONObject(response)
-
-                    val result = when {
-                        json.has("results") ->
-                            json.getJSONArray("results").optJSONObject(0)
-
-                        json.has("features") ->
-                            json.getJSONArray("features")
-                                .optJSONObject(0)
-                                ?.optJSONObject("properties")
-
-                        else -> null
-                    } ?: throw Exception(
-                        "Город не найден или неверный ответ: ${response.take(300)}"
-                    )
-
-                    CityCoordinates(
-                        latitude = result.getDouble("lat"),
-                        longitude = result.getDouble("lon")
-                    )
-                } finally {
-                    connection.disconnect()
-                }
+            val stream = if (code in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
             }
+
+            val response = stream?.bufferedReader()?.use {
+                it.readText()
+            } ?: ""
+
+            if (code !in 200..299) {
+                throw Exception(
+                    "Geoapify HTTP $code: ${response.take(300)}"
+                )
+            }
+
+            return response
+
+        } finally {
+            connection.disconnect()
         }
+    }
+
+    suspend fun findCity(
+        city: String
+    ): Result<CityCoordinates> = withContext(Dispatchers.IO) {
+
+        runCatching {
+            require(city.isNotBlank()) {
+                "Введи название города"
+            }
+
+            val url =
+                "https://api.geoapify.com/v1/geocode/search" +
+                        "?text=${encode(city.trim())}" +
+                        "&format=json" +
+                        "&limit=1" +
+                        "&lang=ru" +
+                        "&apiKey=${GeoapifyConfig.API_KEY}"
+
+            val json = JSONObject(request(url))
+
+            val results = json.optJSONArray("results")
+                ?: throw Exception("Не удалось получить координаты города")
+
+            if (results.length() == 0) {
+                throw Exception("Город не найден. Проверь название.")
+            }
+
+            val result = results.getJSONObject(0)
+
+            CityCoordinates(
+                latitude = result.getDouble("lat"),
+                longitude = result.getDouble("lon")
+            )
+        }
+    }
 
     suspend fun searchPlaces(
         categories: List<String>,
         latitude: Double,
         longitude: Double,
-        radius: Int = 5000,
-        limit: Int = 20
+        radius: Int = 15000,
+        limit: Int = 40
     ): Result<List<PlaceResult>> = withContext(Dispatchers.IO) {
 
         runCatching {
-            val encodedCategories = URLEncoder.encode(
-                categories.joinToString(","),
-                "UTF-8"
+            require(categories.isNotEmpty()) {
+                "Не выбраны категории поиска"
+            }
+
+            require(latitude in -90.0..90.0) {
+                "Некорректная широта"
+            }
+
+            require(longitude in -180.0..180.0) {
+                "Некорректная долгота"
+            }
+
+            require(GeoapifyConfig.API_KEY.isNotBlank()) {
+                "Не найден API-ключ Geoapify"
+            }
+
+            val safeRadius = radius.coerceIn(500, 50000)
+            val safeLimit = limit.coerceIn(1, 100)
+
+            val categoryString = encode(
+                categories.distinct().joinToString(",")
             )
 
-            val url = URL(
+            val url =
                 "https://api.geoapify.com/v2/places" +
-                        "?categories=$encodedCategories" +
-                        "&filter=circle:$longitude,$latitude,$radius" +
-                        "&limit=$limit" +
+                        "?categories=$categoryString" +
+                        "&filter=circle:$longitude,$latitude,$safeRadius" +
+                        "&limit=$safeLimit" +
+                        "&lang=ru" +
                         "&apiKey=${GeoapifyConfig.API_KEY}"
-            )
 
-            val connection = url.openConnection() as HttpURLConnection
+            val json = JSONObject(request(url))
 
-            try {
-                connection.connectTimeout = 30000
-                connection.readTimeout = 30000
-                connection.requestMethod = "GET"
+            val features = json.optJSONArray("features")
+                ?: throw Exception("Geoapify не вернул список мест")
 
-                val code = connection.responseCode
-                val stream = if (code in 200..299) {
-                    connection.inputStream
-                } else {
-                    connection.errorStream
+            val places = mutableListOf<PlaceResult>()
+            val usedPlaces = mutableSetOf<String>()
+
+            for (i in 0 until features.length()) {
+
+                val properties = features
+                    .optJSONObject(i)
+                    ?.optJSONObject("properties")
+                    ?: continue
+
+                val name = properties.optString("name")
+                    .trim()
+                    .ifBlank {
+                        properties.optJSONObject("datasource")
+                            ?.optJSONObject("raw")
+                            ?.optString("name")
+                            .orEmpty()
+                            .trim()
+                    }
+
+                val address = properties
+                    .optString("formatted")
+                    .trim()
+
+                if (name.isBlank() || address.isBlank()) {
+                    continue
                 }
 
-                val response = stream?.bufferedReader()?.use {
-                    it.readText()
-                } ?: ""
+                val key = "${name.lowercase()}_${address.lowercase()}"
 
-                if (code !in 200..299) {
-                    throw Exception("Geoapify HTTP $code: ${response.take(300)}")
-                }
-
-                val features = JSONObject(response).getJSONArray("features")
-                val places = mutableListOf<PlaceResult>()
-
-                for (i in 0 until features.length()) {
-                    val properties = features
-                        .getJSONObject(i)
-                        .getJSONObject("properties")
-
+                if (usedPlaces.add(key)) {
                     places.add(
                         PlaceResult(
-                            name = properties.optString(
-                                "name",
-                                "Место без названия"
-                            ),
-                            address = properties.optString(
-                                "formatted",
-                                "Адрес не указан"
-                            ),
+                            name = name,
+                            address = address,
                             distance = properties.optInt("distance", 0)
                         )
                     )
                 }
-
-                places
-            } finally {
-                connection.disconnect()
             }
+
+            places.sortedBy { it.distance }.take(safeLimit)
         }
     }
 }
